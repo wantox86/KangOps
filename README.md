@@ -134,6 +134,36 @@ root on the host), so:
       registration endpoints. `POST /api/v1/agents` is as protected as `/settings` is, i.e. by
       whatever fronts the dashboard (see `docs/reverse-proxy-and-auth.md`).
 
+## Monthly Journal users
+
+The `#/journal` page lists Monthly Journal ledgers and users, creates both, deactivates users and
+regenerates tokens. The browser talks only to `kangops-api`, which calls the Journal internal admin
+API (port 8081, not published) with `ADMIN_API_KEY`.
+
+**Risk:** KangOps has no login, so anyone on the LAN who can open the dashboard can manage Journal
+users and obtain new tokens (a token gives access to that ledger's data). Containers on
+`mj-admin-net` can also reach the KangOps API. Do not expose KangOps outside the LAN.
+
+Deploy (needs Monthly-Journal v3.2.0 or later running with its `docker-compose.admin.yml`):
+
+```bash
+docker network create mj-admin-net   # once per host
+# in .env: ADMIN_API_KEY=<same value as the Journal backend>
+docker compose -f docker-compose.yml -f docker-compose.journal.yml up -d --build
+```
+
+Use both `-f` files on every later `up` (or set
+`COMPOSE_FILE=docker-compose.yml:docker-compose.journal.yml` in `.env`), otherwise the API is
+recreated without the network. Without the override or the key, the page reports the problem and
+the rest of KangOps works normally.
+
+- Ledger 1: the Journal backend refuses new users and token regeneration there unless it runs with
+  `ADMIN_ALLOW_PRIMARY_LEDGER=true`.
+- A new token is shown once; KangOps does not store or log it.
+- Writes require `Content-Type: application/json` and, when the browser sends `Origin`, it must
+  match `Host`. A reverse proxy in front of KangOps must preserve the `Host` header. This does not
+  defend against DNS rebinding.
+
 ## Checks
 
 ```bash

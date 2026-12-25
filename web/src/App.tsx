@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { JournalPage } from "./JournalPage";
 
 interface SummaryResponse {
   healthStatus: "healthy" | "attention" | "critical" | "unknown";
@@ -963,6 +964,16 @@ export function App(): React.JSX.Element {
     );
   }
 
+  if (route === "#/journal") {
+    return (
+      <JournalPage
+        onBack={() => {
+          window.location.hash = "";
+        }}
+      />
+    );
+  }
+
   return <MainPage />;
 }
 
@@ -986,7 +997,7 @@ function MainPage(): React.JSX.Element {
       <h1>KangOps</h1>
       <p className="tagline">
         Local-first Docker observability — Milestone 7: multi-host agents. ·{" "}
-        <a href="#/portal">Portal</a>
+        <a href="#/portal">Portal</a> · <a href="#/journal">Journal users</a>
       </p>
 
       {summary.status === "loading" && <p>Loading summary…</p>}

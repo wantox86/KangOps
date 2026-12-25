@@ -34,6 +34,12 @@ const EnvSchema = z.object({
     .transform((v) => v === "true"),
   DOCKER_CONTROL_HOST: z.string().default("tcp://docker-socket-proxy-control:2375"),
 
+  // Monthly Journal admin API (user management page). Both must be set, otherwise the feature
+  // reports "not configured" -- never a boot failure, the rest of KangOps does not depend on it.
+  // ADMIN_API_KEY is a secret: it stays server-side and is never logged.
+  JOURNAL_ADMIN_URL: z.string().trim().default(""),
+  ADMIN_API_KEY: z.string().trim().default(""),
+
   // Collection loop tuning -- bounded so a hung/slow Docker API call can never wedge the loop
   // forever. Defaults land inside the UX spec's "modest default interval (15-30s)".
   COLLECTOR_INTERVAL_MS: z.coerce.number().int().positive().default(20_000),

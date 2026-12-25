@@ -15,6 +15,15 @@
 
 ## Current State
 
+**Monthly Journal users page (KO-2, `release/v1.1.0`, not deployed)**: `#/journal`
+(`web/src/JournalPage.tsx`) -> `/api/v1/journal/*` (`api/src/routes/journal.ts`) -> Journal
+internal admin API (`api/src/journal/client.ts`, `JOURNAL_ADMIN_URL` + `ADMIN_API_KEY`). Network
+comes from the override `docker-compose.journal.yml` (external `mj-admin-net`). Nothing is stored
+or audited in SQLite. No auth, by owner decision. Invariants: the admin key and new tokens are
+never logged (do not log fetch errors); writes require JSON content type and a matching `Origin`,
+which is why nginx forwards `Host $http_host`. Other KangOps write routes do not have this guard.
+Report recipients (MJ-9) have no UI yet. Deploy steps: README "Monthly Journal users".
+
 **Portal page — added 2026-09-18 (after Milestone 8, outside the milestone numbering).**
 
 A curated link hub for every homelab service, reachable at `#/portal` (linked from the main

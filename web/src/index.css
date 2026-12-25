@@ -399,3 +399,17 @@ body {
 .portal-card-urls a:hover {
   text-decoration: underline;
 }
+
+/* Monthly Journal users page */
+.journal-user {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.token-value {
+  user-select: all;
+  word-break: break-all;
+}

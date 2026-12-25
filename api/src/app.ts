@@ -16,7 +16,9 @@ import { registerDependencyRoutes } from "./routes/dependencies.js";
 import { registerAgentRoutes } from "./routes/agents.js";
 import { registerContainerControlRoutes } from "./routes/containerControl.js";
 import { registerPortalRoutes } from "./routes/portal.js";
+import { registerJournalRoutes } from "./routes/journal.js";
 import type { DockerControlAdapter } from "./docker/types.js";
+import type { JournalClient } from "./journal/client.js";
 
 export interface BuildAppOptions {
   sqlite: Database.Database;
@@ -26,6 +28,8 @@ export interface BuildAppOptions {
   // control routes exist but report 501 -- a misconfigured/disabled deployment is visible in
   // the API response, not just an absent route.
   controlAdapter?: DockerControlAdapter | undefined;
+  // undefined = Monthly Journal not configured; its routes report 503.
+  journalClient?: JournalClient | undefined;
 }
 
 // Separated from index.ts so tests can build a fully-wired app against an isolated test DB
@@ -51,6 +55,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   registerAgentRoutes(app, options.db);
   registerContainerControlRoutes(app, options.db, options.controlAdapter);
   registerPortalRoutes(app);
+  registerJournalRoutes(app, options.journalClient);
 
   return app;
 }
