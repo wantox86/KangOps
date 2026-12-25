@@ -291,6 +291,12 @@ body {
   font: inherit;
 }
 
+/* A long option label must not push the select past its panel on narrow screens. */
+.form-row select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .form-row button {
   background: none;
   border: 1px solid #232b33;
