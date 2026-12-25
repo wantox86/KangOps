@@ -399,3 +399,33 @@ body {
 .portal-card-urls a:hover {
   text-decoration: underline;
 }
+
+/* Monthly Journal users page */
+.journal-user {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.token-value {
+  user-select: all;
+  word-break: break-all;
+}
+
+.recipients {
+  margin: 0.25rem 0 0.5rem;
+  word-break: break-word;
+}
+
+.recipients textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #2a2f37;
+  border-radius: 6px;
+  padding: 0.4rem;
+}

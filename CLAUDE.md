@@ -15,6 +15,20 @@
 
 ## Current State
 
+**Monthly Journal users page (KO-2, `release/v1.1.0`, not deployed)**: `#/journal`
+(`web/src/JournalPage.tsx`) -> `/api/v1/journal/*` (`api/src/routes/journal.ts`) -> Journal
+internal admin API (`api/src/journal/client.ts`, `JOURNAL_ADMIN_URL` + `ADMIN_API_KEY`). Network
+comes from the override `docker-compose.journal.yml` (external `mj-admin-net`). Nothing is stored
+or audited in SQLite. No auth, by owner decision. Invariants: the admin key and new tokens are
+never logged (do not log fetch errors); writes require JSON content type and a matching `Origin`,
+which is why nginx forwards `Host $http_host`. Besides Journal writes, only container control has
+this guard.
+Report recipients per ledger (MJ-9) are edited
+here too; a locked ledger 1 is read-only with only a count. Deploy steps: README "Monthly Journal users".
+The API has a global Host allowlist (`api/src/routes/hostGuard.ts`: IP literals, `localhost`,
+`KANGOPS_ALLOWED_HOSTS`) against DNS rebinding, and `crossSiteGuard.ts` covers Journal writes and
+container control (JSON only, Origin must match Host).
+
 **Portal page — added 2026-09-18 (after Milestone 8, outside the milestone numbering).**
 
 A curated link hub for every homelab service, reachable at `#/portal` (linked from the main

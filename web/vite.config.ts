@@ -11,7 +11,8 @@ export default defineConfig({
       // src/config.ts). This proxy just avoids CORS friction during `npm run dev`.
       "/api": {
         target: "http://localhost:3001",
-        changeOrigin: true,
+        // Keep the browser's Host so the API's Origin check also works in dev.
+        changeOrigin: false,
       },
     },
   },

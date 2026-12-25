@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { JournalPage } from "./JournalPage";
 
 interface SummaryResponse {
   healthStatus: "healthy" | "attention" | "critical" | "unknown";
@@ -210,7 +211,12 @@ function ContainerControlPanel({
     setPending(action);
     setError(null);
     try {
-      const response = await fetch(`/api/v1/containers/${dockerId}/${action}`, { method: "POST" });
+      // The API only accepts JSON here (cross-site guard), so send an empty object.
+      const response = await fetch(`/api/v1/containers/${dockerId}/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
       if (!response.ok) {
         const body = (await response.json()) as { message?: string };
         throw new Error(body.message ?? `HTTP ${response.status}`);
@@ -963,6 +969,16 @@ export function App(): React.JSX.Element {
     );
   }
 
+  if (route === "#/journal") {
+    return (
+      <JournalPage
+        onBack={() => {
+          window.location.hash = "";
+        }}
+      />
+    );
+  }
+
   return <MainPage />;
 }
 
@@ -986,7 +1002,7 @@ function MainPage(): React.JSX.Element {
       <h1>KangOps</h1>
       <p className="tagline">
         Local-first Docker observability — Milestone 7: multi-host agents. ·{" "}
-        <a href="#/portal">Portal</a>
+        <a href="#/portal">Portal</a> · <a href="#/journal">Journal users</a>
       </p>
 
       {summary.status === "loading" && <p>Loading summary…</p>}

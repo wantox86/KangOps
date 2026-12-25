@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { DbClient } from "../db/client.js";
 import { containers, events } from "../db/schema.js";
 import type { DockerControlAdapter } from "../docker/types.js";
+import { rejectCrossSite } from "./crossSiteGuard.js";
 
 const ACTIONS = ["start", "stop", "restart"] as const;
 type Action = (typeof ACTIONS)[number];
@@ -50,10 +51,12 @@ async function recordAudit(
 // confirmed" principle. controlAdapter is undefined whenever CONTAINER_CONTROL_ENABLED=false
 // (the default) -- every route below reports 501 in that case rather than silently no-op'ing.
 export function registerContainerControlRoutes(app: FastifyInstance, db: DbClient, controlAdapter: DockerControlAdapter | undefined): void {
+  const guarded = { preHandler: rejectCrossSite };
+
   for (const action of ACTIONS) {
     app.post<{ Params: { id: string } }>(
       `/api/v1/containers/:id/${action}`,
-      { schema: { response: { 200: resultSchema } } },
+      { ...guarded, schema: { response: { 200: resultSchema } } },
       async (request, reply) => {
         if (!controlAdapter) {
           return reply.code(501).send({ error: "not_enabled", message: "Container control is not enabled on this deployment" });
