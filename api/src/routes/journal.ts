@@ -1,10 +1,11 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { JournalError, type JournalClient } from "../journal/client.js";
+import { rejectCrossSite } from "./crossSiteGuard.js";
 
 // Monthly Journal user management. KangOps has no login (owner's decision), so anyone who can
-// reach the dashboard can use these routes; the only protection here is against *other websites*
-// driving them through a LAN visitor's browser. Nothing is stored: every request is passed to the
+// reach the dashboard can use these routes; the only protection is against *other websites*
+// driving them through a LAN visitor's browser (crossSiteGuard.ts, hostGuard.ts). Nothing is stored: every request is passed to the
 // Journal admin API, and a new token goes straight back to the caller.
 
 const nameSchema = z.string().trim().min(1).max(100);
@@ -13,30 +14,6 @@ const createUserSchema = z.object({ name: nameSchema, ledgerId: z.number().int()
 // Address syntax is validated by the Journal backend; these are only size bounds.
 const recipientsSchema = z.object({ recipients: z.array(z.string().max(254)).max(100) });
 const idSchema = z.coerce.number().int().positive();
-
-// Cross-site request guard. Requiring application/json makes any cross-origin browser request
-// "non-simple", so it needs a CORS preflight, which this API never approves. The Origin check is
-// the second layer: browsers always send it on cross-origin POSTs. Non-browser clients (curl)
-// send no Origin and are allowed, the same as every other LAN client.
-async function rejectCrossSite(request: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | undefined> {
-  const contentType = request.headers["content-type"]?.split(";")[0]?.trim().toLowerCase();
-  if (contentType !== "application/json") {
-    return reply.code(415).send({ error: "unsupported_media_type", message: "Content-Type must be application/json" });
-  }
-  const origin = request.headers.origin;
-  if (origin !== undefined) {
-    let originHost: string | null = null;
-    try {
-      originHost = new URL(origin).host;
-    } catch {
-      // "null" or garbage: treated as cross-site.
-    }
-    if (originHost === null || originHost !== request.headers.host?.toLowerCase()) {
-      return reply.code(403).send({ error: "cross_origin", message: "Cross-origin requests are not allowed" });
-    }
-  }
-  return undefined;
-}
 
 export function registerJournalRoutes(app: FastifyInstance, client: JournalClient | undefined): void {
   async function run<T>(request: FastifyRequest, reply: FastifyReply, fn: (c: JournalClient) => Promise<T>): Promise<T | FastifyReply> {

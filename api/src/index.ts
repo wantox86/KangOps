@@ -2,6 +2,7 @@ import { loadConfig } from "./config.js";
 import { createDb } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { buildApp } from "./app.js";
+import { parseAllowedHosts } from "./routes/hostGuard.js";
 import { createFixtureAdapter } from "./docker/fixtureAdapter.js";
 import { createDockerodeAdapter } from "./docker/dockerodeAdapter.js";
 import { createDockerodeControlAdapter } from "./docker/dockerControlAdapter.js";
@@ -32,7 +33,8 @@ async function main(): Promise<void> {
       ? createJournalClient({ baseUrl: config.JOURNAL_ADMIN_URL, adminKey: config.ADMIN_API_KEY })
       : undefined;
 
-  const app = buildApp({ sqlite, db, logLevel: config.LOG_LEVEL, controlAdapter, journalClient });
+  const allowedHosts = parseAllowedHosts(config.KANGOPS_ALLOWED_HOSTS);
+  const app = buildApp({ sqlite, db, logLevel: config.LOG_LEVEL, controlAdapter, journalClient, allowedHosts });
 
   const adapter =
     config.DOCKER_MODE === "socket" ? createDockerodeAdapter(config.DOCKER_HOST, config.COLLECTOR_TIMEOUT_MS) : createFixtureAdapter();

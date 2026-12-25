@@ -161,9 +161,16 @@ the rest of KangOps works normally.
 - Ledger 1: the Journal backend refuses new users, token regeneration and recipient changes there unless it runs with
   `ADMIN_ALLOW_PRIMARY_LEDGER=true`.
 - A new token is shown once; KangOps does not store or log it.
-- Writes require `Content-Type: application/json` and, when the browser sends `Origin`, it must
-  match `Host`. A reverse proxy in front of KangOps must preserve the `Host` header. This does not
-  defend against DNS rebinding.
+- Writes (and container start/stop/restart) require `Content-Type: application/json` and, when the
+  browser sends `Origin`, it must match `Host`. A reverse proxy in front of KangOps must preserve
+  the `Host` header.
+
+## Allowed hostnames
+
+Against DNS rebinding, every API request (reads included) must carry a `Host` header that is an IP
+address or `localhost`; anything else gets `403 host_not_allowed`. If you use a hostname (browser,
+reverse proxy or agent `KANGOPS_URL`), add it to `KANGOPS_ALLOWED_HOSTS` in `.env`
+(comma-separated, no port).
 
 ## Checks
 

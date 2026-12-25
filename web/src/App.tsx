@@ -211,7 +211,12 @@ function ContainerControlPanel({
     setPending(action);
     setError(null);
     try {
-      const response = await fetch(`/api/v1/containers/${dockerId}/${action}`, { method: "POST" });
+      // The API only accepts JSON here (cross-site guard), so send an empty object.
+      const response = await fetch(`/api/v1/containers/${dockerId}/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
       if (!response.ok) {
         const body = (await response.json()) as { message?: string };
         throw new Error(body.message ?? `HTTP ${response.status}`);

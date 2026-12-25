@@ -17,6 +17,7 @@ import { registerAgentRoutes } from "./routes/agents.js";
 import { registerContainerControlRoutes } from "./routes/containerControl.js";
 import { registerPortalRoutes } from "./routes/portal.js";
 import { registerJournalRoutes } from "./routes/journal.js";
+import { registerHostGuard } from "./routes/hostGuard.js";
 import type { DockerControlAdapter } from "./docker/types.js";
 import type { JournalClient } from "./journal/client.js";
 
@@ -24,6 +25,8 @@ export interface BuildAppOptions {
   sqlite: Database.Database;
   db: DbClient;
   logLevel?: string;
+  // Hostnames accepted in the Host header besides IP literals and "localhost" (hostGuard.ts).
+  allowedHosts?: string[];
   // Milestone 8: undefined (the default, matches CONTAINER_CONTROL_ENABLED=false) means the
   // control routes exist but report 501 -- a misconfigured/disabled deployment is visible in
   // the API response, not just an absent route.
@@ -40,6 +43,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     logger: { level: options.logLevel ?? "info" },
   });
 
+  registerHostGuard(app, options.allowedHosts ?? []);
   registerHealthRoutes(app, options.sqlite);
   registerSummaryRoutes(app, options.db);
   registerContainerRoutes(app, options.db);

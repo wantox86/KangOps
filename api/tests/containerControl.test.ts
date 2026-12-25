@@ -5,6 +5,8 @@ import { createTestDb, type TestDb } from "../src/test-helpers/db.js";
 import { containers, events, hosts } from "../src/db/schema.js";
 import type { DockerControlAdapter } from "../src/docker/types.js";
 
+const jsonBody = { headers: { "content-type": "application/json" }, payload: "{}" };
+
 function seedContainer(testDb: TestDb, hostId: string, dockerId: string): void {
   testDb.db
     .insert(hosts)
@@ -57,14 +59,14 @@ describe("container control routes", () => {
     app = buildApp({ sqlite: testDb.sqlite, db: testDb.db, logLevel: "silent" });
     seedContainer(testDb, "local", "c1");
 
-    const response = await app.inject({ method: "POST", url: "/api/v1/containers/c1/restart" });
+    const response = await app.inject({ method: "POST", url: "/api/v1/containers/c1/restart", ...jsonBody });
     expect(response.statusCode).toBe(501);
   });
 
   it("returns 404 for an unknown container id", async () => {
     app = buildApp({ sqlite: testDb.sqlite, db: testDb.db, logLevel: "silent", controlAdapter: adapter });
 
-    const response = await app.inject({ method: "POST", url: "/api/v1/containers/does-not-exist/restart" });
+    const response = await app.inject({ method: "POST", url: "/api/v1/containers/does-not-exist/restart", ...jsonBody });
     expect(response.statusCode).toBe(404);
   });
 
@@ -72,7 +74,7 @@ describe("container control routes", () => {
     app = buildApp({ sqlite: testDb.sqlite, db: testDb.db, logLevel: "silent", controlAdapter: adapter });
     seedContainer(testDb, "bmax", "c-remote");
 
-    const response = await app.inject({ method: "POST", url: "/api/v1/containers/c-remote/restart" });
+    const response = await app.inject({ method: "POST", url: "/api/v1/containers/c-remote/restart", ...jsonBody });
     expect(response.statusCode).toBe(400);
     expect(mocks.restartContainer).not.toHaveBeenCalled();
   });
@@ -81,7 +83,7 @@ describe("container control routes", () => {
     app = buildApp({ sqlite: testDb.sqlite, db: testDb.db, logLevel: "silent", controlAdapter: adapter });
     seedContainer(testDb, "local", "c1");
 
-    const response = await app.inject({ method: "POST", url: `/api/v1/containers/c1/${action}` });
+    const response = await app.inject({ method: "POST", url: `/api/v1/containers/c1/${action}`, ...jsonBody });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({ ok: true, action, dockerId: "c1" });
 
@@ -98,12 +100,32 @@ describe("container control routes", () => {
     app = buildApp({ sqlite: testDb.sqlite, db: testDb.db, logLevel: "silent", controlAdapter: adapter });
     seedContainer(testDb, "local", "c1");
 
-    const response = await app.inject({ method: "POST", url: "/api/v1/containers/c1/restart" });
+    const response = await app.inject({ method: "POST", url: "/api/v1/containers/c1/restart", ...jsonBody });
     expect(response.statusCode).toBe(502);
 
     const rows = testDb.db.select().from(events).all();
     const auditRow = rows.find((r) => r.source === "container_control");
     expect(auditRow).toMatchObject({ type: "container_restart", severity: "warning" });
     expect(auditRow?.summary).toContain("docker daemon unreachable");
+  });
+
+  it.each(["start", "stop", "restart"] as const)("blocks cross-site %s requests", async (action) => {
+    app = buildApp({ sqlite: testDb.sqlite, db: testDb.db, logLevel: "silent", controlAdapter: adapter });
+    seedContainer(testDb, "local", "c1");
+    const url = `/api/v1/containers/c1/${action}`;
+    const host = "192.168.1.5:8085";
+
+    const textPlain = await app.inject({ method: "POST", url, headers: { host, "content-type": "text/plain" }, payload: "x" });
+    expect(textPlain.statusCode).toBe(415);
+    const noType = await app.inject({ method: "POST", url, headers: { host } });
+    expect(noType.statusCode).toBe(415);
+    for (const origin of ["http://evil.example", "null"]) {
+      const res = await app.inject({ method: "POST", url, ...jsonBody, headers: { ...jsonBody.headers, host, origin } });
+      expect(res.statusCode).toBe(403);
+    }
+    for (const mock of Object.values(mocks)) expect(mock).not.toHaveBeenCalled();
+
+    const sameOrigin = await app.inject({ method: "POST", url, ...jsonBody, headers: { ...jsonBody.headers, host, origin: `http://${host}` } });
+    expect(sameOrigin.statusCode).toBe(200);
   });
 });
