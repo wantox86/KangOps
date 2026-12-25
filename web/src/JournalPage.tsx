@@ -7,6 +7,10 @@ import { useCallback, useEffect, useState } from "react";
 interface Ledger {
   id: number;
   name: string;
+  // Absent on Journal backends older than MJ-9; null when the ledger is locked.
+  recipients?: string[] | null;
+  recipients_count?: number;
+  recipients_locked?: boolean;
 }
 
 interface JournalUser {
@@ -21,10 +25,10 @@ interface NewToken {
   token: string;
 }
 
-async function api<T>(url: string, body?: unknown): Promise<T> {
+async function api<T>(url: string, body?: unknown, method: "POST" | "PUT" = "POST"): Promise<T> {
   const response = await fetch(
     url,
-    body === undefined ? undefined : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
+    body === undefined ? undefined : { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) },
   );
   const payload = (await response.json().catch(() => null)) as { message?: string } | null;
   if (!response.ok) throw new Error(payload?.message ?? `KangOps API responded with ${response.status}`);
@@ -33,6 +37,77 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
 }
 
 const errorText = (err: unknown): string => (err instanceof Error ? err.message : "Unknown error");
+
+function Recipients({
+  ledger,
+  busy,
+  onSave,
+}: {
+  ledger: Ledger;
+  busy: boolean;
+  onSave: (recipients: string[]) => Promise<boolean>;
+}): React.JSX.Element | null {
+  const [draft, setDraft] = useState<string | null>(null);
+  const count = ledger.recipients_count;
+  if (count === undefined) return null;
+  const list = ledger.recipients ?? [];
+
+  if (ledger.recipients_locked) {
+    return (
+      <p className="tagline">
+        {count} report recipient(s). Read-only: this ledger is locked by the Journal backend, so addresses are hidden.
+      </p>
+    );
+  }
+
+  if (draft === null) {
+    return (
+      <p className="recipients">
+        <span>
+          {count} report recipient(s){list.length > 0 && `: ${list.join(", ")}`}
+        </span>{" "}
+        <button type="button" disabled={busy} onClick={() => setDraft(list.join("\n"))}>
+          Edit recipients
+        </button>
+      </p>
+    );
+  }
+
+  async function save(value: string): Promise<void> {
+    const recipients = value
+      .split(/[\n,;]/)
+      .map((r) => r.trim())
+      .filter(Boolean);
+    if (recipients.length === 0 && !window.confirm(`Remove all report recipients of "${ledger.name}"? Its reports cannot be sent.`)) return;
+    if (await onSave(recipients)) setDraft(null);
+  }
+
+  return (
+    <form
+      className="recipients"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save(draft);
+      }}
+    >
+      <textarea
+        aria-label={`Report recipients for ${ledger.name}`}
+        placeholder="one email address per line (max 20)"
+        rows={4}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      <p className="control-actions">
+        <button type="submit" disabled={busy}>
+          Save recipients
+        </button>{" "}
+        <button type="button" disabled={busy} onClick={() => setDraft(null)}>
+          Cancel
+        </button>
+      </p>
+    </form>
+  );
+}
 
 export function JournalPage({ onBack }: { onBack: () => void }): React.JSX.Element {
   const [data, setData] = useState<{ ledgers: Ledger[]; users: JournalUser[] } | null>(null);
@@ -67,16 +142,25 @@ export function JournalPage({ onBack }: { onBack: () => void }): React.JSX.Eleme
   }, [load]);
 
   // Every write reloads the lists, including after a failure: a timed-out write may have applied.
-  async function act(fn: () => Promise<void>): Promise<void> {
+  async function act(fn: () => Promise<void>): Promise<boolean> {
     setBusy(true);
     setActionError(null);
+    let ok = true;
     try {
       await fn();
     } catch (err) {
+      ok = false;
       setActionError(errorText(err));
     }
     await load();
     setBusy(false);
+    return ok;
+  }
+
+  function saveRecipients(ledger: Ledger, recipients: string[]): Promise<boolean> {
+    return act(async () => {
+      await api(`/api/v1/journal/ledgers/${ledger.id}/recipients`, { recipients }, "PUT");
+    });
   }
 
   function createLedger(): void {
@@ -175,6 +259,7 @@ export function JournalPage({ onBack }: { onBack: () => void }): React.JSX.Eleme
               {data.ledgers.map((l) => (
                 <li key={l.id}>
                   <strong>{l.name}</strong> (#{l.id}) — {data.users.filter((u) => u.ledger_id === l.id && u.active).length} active user(s)
+                  <Recipients ledger={l} busy={busy} onSave={(recipients) => saveRecipients(l, recipients)} />
                 </li>
               ))}
             </ul>

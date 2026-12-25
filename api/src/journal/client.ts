@@ -6,7 +6,18 @@ import { z } from "zod";
 // fetch error is deliberately dropped (undici can quote header values in its messages), and
 // upstream bodies are reduced to whitelisted fields before they leave this file.
 
-const ledgerSchema = z.object({ id: z.number().int(), name: z.string(), created_at: z.string() });
+// The recipient fields arrived with MJ-9; optional so an older Journal backend still lists ledgers.
+// A locked ledger's addresses are never forwarded, whatever the backend sends.
+const ledgerSchema = z
+  .object({
+    id: z.number().int(),
+    name: z.string(),
+    created_at: z.string(),
+    recipients: z.array(z.string()).nullable().optional(),
+    recipients_count: z.number().int().nonnegative().optional(),
+    recipients_locked: z.boolean().optional(),
+  })
+  .transform((ledger) => (ledger.recipients_locked ? { ...ledger, recipients: null } : ledger));
 const userSchema = z.object({
   id: z.number().int(),
   name: z.string(),
@@ -48,11 +59,12 @@ export interface JournalClient {
   createUser(name: string, ledgerId: number): Promise<UserWithToken>;
   deactivateUser(id: number): Promise<JournalUser>;
   regenerateToken(id: number): Promise<UserWithToken>;
+  setRecipients(ledgerId: number, recipients: string[]): Promise<Ledger>;
 }
 
 const PRIMARY_LEDGER_MESSAGE =
-  "Ledger 1 is locked by the Journal backend: creating users and regenerating tokens in ledger 1 " +
-  "requires ADMIN_ALLOW_PRIMARY_LEDGER=true on the Journal backend (enable it temporarily, then turn it off again).";
+  "Ledger 1 is locked by the Journal backend: creating users, regenerating tokens and changing report " +
+  "recipients in ledger 1 requires ADMIN_ALLOW_PRIMARY_LEDGER=true on the Journal backend (enable it temporarily, then turn it off again).";
 
 // A write that gets no usable answer may still have been applied upstream.
 const UNKNOWN_OUTCOME =
@@ -86,8 +98,8 @@ export function createJournalClient(options: JournalClientOptions): JournalClien
   const timeoutMs = options.timeoutMs ?? 5_000;
   const doFetch = options.fetchImpl ?? fetch;
 
-  async function call<T>(method: "GET" | "POST", path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
-    const unknownOutcome = method === "POST" ? UNKNOWN_OUTCOME : "";
+  async function call<T>(method: "GET" | "POST" | "PUT", path: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>, body?: unknown): Promise<T> {
+    const unknownOutcome = method === "GET" ? "" : UNKNOWN_OUTCOME;
     let status: number;
     let payload: unknown;
     try {
@@ -123,5 +135,6 @@ export function createJournalClient(options: JournalClientOptions): JournalClien
     createUser: (name, ledgerId) => call("POST", "/admin/users", userTokenSchema, { name, ledger_id: ledgerId }),
     deactivateUser: (id) => call("POST", `/admin/users/${id}/deactivate`, userSchema),
     regenerateToken: (id) => call("POST", `/admin/users/${id}/token`, userTokenSchema),
+    setRecipients: (ledgerId, recipients) => call("PUT", `/admin/ledgers/${ledgerId}/recipients`, ledgerSchema, { recipients }),
   };
 }

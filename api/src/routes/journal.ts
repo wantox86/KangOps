@@ -10,6 +10,8 @@ import { JournalError, type JournalClient } from "../journal/client.js";
 const nameSchema = z.string().trim().min(1).max(100);
 const createLedgerSchema = z.object({ name: nameSchema });
 const createUserSchema = z.object({ name: nameSchema, ledgerId: z.number().int().positive() });
+// Address syntax is validated by the Journal backend; these are only size bounds.
+const recipientsSchema = z.object({ recipients: z.array(z.string().max(254)).max(100) });
 const idSchema = z.coerce.number().int().positive();
 
 // Cross-site request guard. Requiring application/json makes any cross-origin browser request
@@ -67,6 +69,14 @@ export function registerJournalRoutes(app: FastifyInstance, client: JournalClien
       const ledger = await c.createLedger(body.data.name);
       return reply.code(201).send(ledger);
     });
+  });
+
+  app.put<{ Params: { id: string } }>("/api/v1/journal/ledgers/:id/recipients", guarded, async (request, reply) => {
+    const id = idSchema.safeParse(request.params.id);
+    const body = recipientsSchema.safeParse(request.body);
+    if (!id.success) return invalid(reply, "invalid ledger id");
+    if (!body.success) return invalid(reply, "recipients must be a list of email addresses");
+    return run(request, reply, (c) => c.setRecipients(id.data, body.data.recipients));
   });
 
   app.post("/api/v1/journal/users", guarded, async (request, reply) => {

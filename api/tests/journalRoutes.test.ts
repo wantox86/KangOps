@@ -12,7 +12,14 @@ const KEY = "test-admin-key-0123456789-0123456789";
 const TOKEN = "mj_" + "a".repeat(64);
 const LOCKED = "ledger 1 dikunci: buat user dan regenerate token di ledger 1 butuh ADMIN_ALLOW_PRIMARY_LEDGER=true di backend";
 const user = { id: 7, name: "budi", ledger_id: 2, active: true, created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z" };
-const ledger = { id: 2, name: "Family", created_at: "2026-01-01T00:00:00Z" };
+const ledger = {
+  id: 2,
+  name: "Family",
+  created_at: "2026-01-01T00:00:00Z",
+  recipients: ["a@example.com"],
+  recipients_count: 1,
+  recipients_locked: false,
+};
 
 interface Seen {
   method: string;
@@ -75,6 +82,44 @@ describe("journal routes", () => {
       ["GET", "/admin/ledgers", `Bearer ${KEY}`],
       ["GET", "/admin/users", `Bearer ${KEY}`],
     ]);
+  });
+
+  it("never forwards addresses of a locked ledger, and accepts a backend without recipient fields", async () => {
+    const old = { id: 3, name: "Old", created_at: ledger.created_at };
+    reply = { status: 200, body: { ledgers: [{ ...ledger, id: 1, recipients: ["owner@example.com"], recipients_locked: true }, old] } };
+    const res = await app.inject({ url: "/api/v1/journal/ledgers" });
+    expect(res.json()).toEqual({ ledgers: [{ ...ledger, id: 1, recipients: null, recipients_locked: true }, old] });
+    expect(res.body).not.toContain("owner@example.com");
+  });
+
+  const recipientsUrl = "/api/v1/journal/ledgers/2/recipients";
+
+  it.each([[["a@example.com", "b@example.com"]], [[] as string[]]])("replaces report recipients (%j)", async (recipients) => {
+    const updated = { ...ledger, recipients, recipients_count: recipients.length };
+    reply = { status: 200, body: updated };
+    const res = await app.inject({ method: "PUT", url: recipientsUrl, headers: json, payload: { recipients } });
+    expect(res.json()).toEqual(updated);
+    expect(seen[0]).toMatchObject({ method: "PUT", url: "/admin/ledgers/2/recipients", body: JSON.stringify({ recipients }) });
+  });
+
+  it.each([{}, { recipients: null }, { recipients: "a@example.com" }, { recipients: ["x".repeat(255)] }])(
+    "does not send invalid recipients upstream (%#)",
+    async (payload) => {
+      const res = await app.inject({ method: "PUT", url: recipientsUrl, headers: json, payload });
+      expect(res.statusCode).toBe(400);
+      expect(seen).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    [400, "invalid email address in recipients", 400, "invalid email address"],
+    [403, LOCKED, 403, "ADMIN_ALLOW_PRIMARY_LEDGER=true"],
+    [404, "ledger not found", 404, "ledger not found"],
+  ])("reports upstream %s for recipients", async (status, error, expected, text) => {
+    reply = { status, body: { error } };
+    const res = await app.inject({ method: "PUT", url: recipientsUrl, headers: json, payload: { recipients: ["bad"] } });
+    expect(res.statusCode).toBe(expected);
+    expect(res.json<{ message: string }>().message).toContain(text);
   });
 
   it("creates a ledger", async () => {
@@ -142,18 +187,24 @@ describe("journal routes", () => {
   });
 
   describe("cross-site protection", () => {
-    const writes = ["/api/v1/journal/ledgers", "/api/v1/journal/users", "/api/v1/journal/users/7/deactivate", "/api/v1/journal/users/7/token"];
+    const writes = [
+      ["POST", "/api/v1/journal/ledgers"],
+      ["PUT", "/api/v1/journal/ledgers/2/recipients"],
+      ["POST", "/api/v1/journal/users"],
+      ["POST", "/api/v1/journal/users/7/deactivate"],
+      ["POST", "/api/v1/journal/users/7/token"],
+    ] as const;
 
-    it.each(writes)("%s requires a JSON content type", async (url) => {
-      const bodyless = await app.inject({ method: "POST", url });
-      const text = await app.inject({ method: "POST", url, headers: { "content-type": "text/plain" }, payload: "{}" });
+    it.each(writes)("%s %s requires a JSON content type", async (method, url) => {
+      const bodyless = await app.inject({ method, url });
+      const text = await app.inject({ method, url, headers: { "content-type": "text/plain" }, payload: "{}" });
       expect([bodyless.statusCode, text.statusCode]).toEqual([415, 415]);
       expect(seen).toHaveLength(0);
     });
 
-    it.each(writes)("%s rejects a foreign Origin", async (url) => {
+    it.each(writes)("%s %s rejects a foreign Origin", async (method, url) => {
       for (const origin of ["http://evil.example", "null", "http://192.168.1.5:9999"]) {
-        const res = await app.inject({ method: "POST", url, headers: { ...json, origin, host: "192.168.1.5:8085" }, payload: {} });
+        const res = await app.inject({ method, url, headers: { ...json, origin, host: "192.168.1.5:8085" }, payload: {} });
         expect(res.statusCode).toBe(403);
       }
       expect(seen).toHaveLength(0);

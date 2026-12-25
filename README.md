@@ -137,7 +137,8 @@ root on the host), so:
 ## Monthly Journal users
 
 The `#/journal` page lists Monthly Journal ledgers and users, creates both, deactivates users and
-regenerates tokens. The browser talks only to `kangops-api`, which calls the Journal internal admin
+regenerates tokens, and edits each ledger's report recipients (Journal backend with MJ-9 or later; a
+locked ledger 1 shows only the recipient count). The browser talks only to `kangops-api`, which calls the Journal internal admin
 API (port 8081, not published) with `ADMIN_API_KEY`.
 
 **Risk:** KangOps has no login, so anyone on the LAN who can open the dashboard can manage Journal
@@ -157,7 +158,7 @@ Use both `-f` files on every later `up` (or set
 recreated without the network. Without the override or the key, the page reports the problem and
 the rest of KangOps works normally.
 
-- Ledger 1: the Journal backend refuses new users and token regeneration there unless it runs with
+- Ledger 1: the Journal backend refuses new users, token regeneration and recipient changes there unless it runs with
   `ADMIN_ALLOW_PRIMARY_LEDGER=true`.
 - A new token is shown once; KangOps does not store or log it.
 - Writes require `Content-Type: application/json` and, when the browser sends `Origin`, it must
