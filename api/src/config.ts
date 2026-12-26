@@ -9,6 +9,8 @@ const EnvSchema = z.object({
   // Persistent SQLite file path -- mounted as a volume in Compose. Defaults to a repo-local
   // path for `npm run dev`, overridden in docker-compose.yml to point at the named volume.
   DATABASE_PATH: z.string().default("./data/kangops.sqlite"),
+  // Extra hostnames accepted in the Host header, comma-separated (DNS rebinding guard).
+  KANGOPS_ALLOWED_HOSTS: z.string().default(""),
   // SQLite commit durability. NORMAL is right for a local SSD; FULL fsyncs the WAL on every
   // commit and is the safe choice when the DB file sits on removable/USB storage or a VM disk
   // image that can lose an in-flight page on an unclean shutdown. Deploy-time policy, not a
@@ -33,6 +35,12 @@ const EnvSchema = z.object({
     .default("false")
     .transform((v) => v === "true"),
   DOCKER_CONTROL_HOST: z.string().default("tcp://docker-socket-proxy-control:2375"),
+
+  // Monthly Journal admin API (user management page). Both must be set, otherwise the feature
+  // reports "not configured" -- never a boot failure, the rest of KangOps does not depend on it.
+  // ADMIN_API_KEY is a secret: it stays server-side and is never logged.
+  JOURNAL_ADMIN_URL: z.string().trim().default(""),
+  ADMIN_API_KEY: z.string().trim().default(""),
 
   // Collection loop tuning -- bounded so a hung/slow Docker API call can never wedge the loop
   // forever. Defaults land inside the UX spec's "modest default interval (15-30s)".

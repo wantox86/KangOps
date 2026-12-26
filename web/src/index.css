@@ -291,6 +291,12 @@ body {
   font: inherit;
 }
 
+/* A long option label must not push the select past its panel on narrow screens. */
+.form-row select {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .form-row button {
   background: none;
   border: 1px solid #232b33;
@@ -398,4 +404,34 @@ body {
 
 .portal-card-urls a:hover {
   text-decoration: underline;
+}
+
+/* Monthly Journal users page */
+.journal-user {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.token-value {
+  user-select: all;
+  word-break: break-all;
+}
+
+.recipients {
+  margin: 0.25rem 0 0.5rem;
+  word-break: break-word;
+}
+
+.recipients textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #2a2f37;
+  border-radius: 6px;
+  padding: 0.4rem;
 }

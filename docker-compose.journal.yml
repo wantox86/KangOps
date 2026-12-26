@@ -1,0 +1,17 @@
+# Optional override: lets the KangOps API reach the Monthly Journal internal admin API over the
+# shared network. Kept out of docker-compose.yml so a plain `docker compose up` still works on a
+# host that does not have mj-admin-net. ADMIN_API_KEY comes from .env (env_file).
+#
+#   docker network create mj-admin-net   # once per host
+#   docker compose -f docker-compose.yml -f docker-compose.journal.yml up -d --build
+services:
+  api:
+    environment:
+      JOURNAL_ADMIN_URL: ${JOURNAL_ADMIN_URL:-http://monthly-journal-api:8081}
+    networks:
+      - default
+      - mj-admin-net
+
+networks:
+  mj-admin-net:
+    external: true

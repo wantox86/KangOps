@@ -2,9 +2,11 @@ import { loadConfig } from "./config.js";
 import { createDb } from "./db/client.js";
 import { runMigrations } from "./db/migrate.js";
 import { buildApp } from "./app.js";
+import { parseAllowedHosts } from "./routes/hostGuard.js";
 import { createFixtureAdapter } from "./docker/fixtureAdapter.js";
 import { createDockerodeAdapter } from "./docker/dockerodeAdapter.js";
 import { createDockerodeControlAdapter } from "./docker/dockerControlAdapter.js";
+import { createJournalClient } from "./journal/client.js";
 import { startCollector, type Collector } from "./collector/loop.js";
 
 const LOCAL_HOST_ID = "local";
@@ -26,7 +28,13 @@ async function main(): Promise<void> {
       ? createDockerodeControlAdapter(config.DOCKER_CONTROL_HOST, config.COLLECTOR_TIMEOUT_MS)
       : undefined;
 
-  const app = buildApp({ sqlite, db, logLevel: config.LOG_LEVEL, controlAdapter });
+  const journalClient =
+    config.JOURNAL_ADMIN_URL && config.ADMIN_API_KEY
+      ? createJournalClient({ baseUrl: config.JOURNAL_ADMIN_URL, adminKey: config.ADMIN_API_KEY })
+      : undefined;
+
+  const allowedHosts = parseAllowedHosts(config.KANGOPS_ALLOWED_HOSTS);
+  const app = buildApp({ sqlite, db, logLevel: config.LOG_LEVEL, controlAdapter, journalClient, allowedHosts });
 
   const adapter =
     config.DOCKER_MODE === "socket" ? createDockerodeAdapter(config.DOCKER_HOST, config.COLLECTOR_TIMEOUT_MS) : createFixtureAdapter();
